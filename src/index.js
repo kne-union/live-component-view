@@ -276,10 +276,12 @@ const LegacyLiveComponentView = withLocale(({ content: inputStr, props: componen
     [scopeModuleNames]
   );
 
-  const { children, modules } = useMemo(
+  const children = useMemo(
     () => ({
+      content,
       modules: ['components-core:Global@PureGlobal'].concat(scopeModuleNames.map(name => scope[name])),
-      children: { content, moduleNames: runtimeModuleNames, lineOffset }
+      moduleNames: runtimeModuleNames,
+      lineOffset
     }),
     [scope, scopeModuleNames, content, runtimeModuleNames, lineOffset]
   );
@@ -292,7 +294,6 @@ const LegacyLiveComponentView = withLocale(({ content: inputStr, props: componen
     <LiveComponent
       props={targetProps}
       libs={targetLibs}
-      modules={modules}
       children={children}
       enableSourceLocate={enableSourceLocate}
     />
