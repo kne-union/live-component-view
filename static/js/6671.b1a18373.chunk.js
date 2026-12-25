@@ -1,0 +1,2 @@
+"use strict";(Array.isArray(globalThis.webpackChunk_live_component_view_0_1_1)?globalThis.webpackChunk_live_component_view_0_1_1:globalThis.webpackChunk_live_component_view_0_1_1=[]).push([[6671],{36671(e,_,r){var n=r(94922);r.d(_,["A",0,(e,_=!1)=>{let r=(0,n.useRef)(e);return _||(r.current=e),(0,n.useCallback)((...e)=>r.current&&r.current(...e),[])}])}}]);
+//# sourceMappingURL=6671.b1a18373.chunk.js.map
