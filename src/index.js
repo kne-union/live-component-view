@@ -1,6 +1,5 @@
 import React, { Component, useEffect, useMemo, memo, useState } from 'react';
 import { createWithFetch } from '@kne/react-fetch';
-import { transform as babelTransform } from '@babel/standalone';
 import transform from 'lodash/transform';
 import omit from 'lodash/omit';
 import * as Antd from 'antd';
@@ -12,7 +11,7 @@ import {
   ErrorComponent,
   parseLivePackage,
   decodeLiveComponentConfig,
-  createJsxSourceLocatePlugin,
+  compileJsx,
   preset,
   getLibs,
   resolveModule
@@ -135,25 +134,35 @@ const LiveComponent = ({ children, props, libs = {}, enableSourceLocate = false 
 
   // 拆分 useEffect: 1) 编译代码 (content 变化时)
   useEffect(() => {
+    let cancelled = false;
     if (!content) {
       setCompiledCode(null);
       return;
     }
 
-    try {
-      setError(null);
-      const plugins = enableSourceLocate
-        ? [createJsxSourceLocatePlugin({ lineOffset, wrapPrefix: RENDER_WRAP_PREFIX })]
-        : [];
-      const code = babelTransform(`${RENDER_WRAP_PREFIX}${content});`, {
-        presets: ['es2015', 'react'],
-        plugins
-      }).code;
-      setCompiledCode(code);
-    } catch (e) {
-      setError(e);
-      setCompiledCode(null);
-    }
+    compileJsx(`${RENDER_WRAP_PREFIX}${content});`, {
+      enableSourceLocate,
+      lineOffset,
+      wrapPrefix: RENDER_WRAP_PREFIX
+    })
+      .then(result => {
+        if (cancelled) {
+          return;
+        }
+        setError(null);
+        setCompiledCode(result.code);
+      })
+      .catch(e => {
+        if (cancelled) {
+          return;
+        }
+        setError(e);
+        setCompiledCode(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [content, lineOffset, enableSourceLocate]);
 
   // 拆分 useEffect: 2) 渲染组件 (scope/moduleNames/libs 变化时，不需要重新编译)
