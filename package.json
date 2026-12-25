@@ -1,0 +1,103 @@
+{
+  "name": "@kne/live-component-view",
+  "version": "0.1.0",
+  "description": "动态编译并渲染 Live 组件配置与 .live 包的 React 组件",
+  "syntax": {
+    "esmodules": true
+  },
+  "main": "dist/index.js",
+  "module": "dist/index.modern.js",
+  "source": "src/index.js",
+  "scripts": {
+    "init": "husky && npm run init-example && npx @kne/npm-tools deployPrompts frontend-libs",
+    "start": "run-p start:lib start:md start:example",
+    "build": "run-s build:lib build:md build:example",
+    "init-example": "modules-dev-libs-init",
+    "build:md": "npx @kne/md-doc",
+    "start:md": "npx @kne/md-doc --watch",
+    "build:locale": "microbundle src/locale/*.js -o dist/locale --no-compress --format modern,cjs ",
+    "build:lib-main": "microbundle --no-compress --format modern,cjs --jsxImportSource react --jsx React.createElement --jsxFragment React.Fragment",
+    "build:lib": "run-s build:locale build:lib-main",
+    "start:lib": "microbundle watch --no-compress --format modern,cjs --jsxImportSource react --jsx React.createElement --jsxFragment React.Fragment",
+    "build:example": "cd example && npm run build",
+    "start:example": "cd example && npm run start",
+    "test:build": "run-s build",
+    "test:lint": "eslint .",
+    "test:unit": "cross-env CI=1 react-scripts test --env=jsdom",
+    "test:watch": "react-scripts test --env=jsdom",
+    "prettier": "prettier --config .prettierrc --write '{src/**/*,index,prompts}.{js,jsx,ts,tsx,json,css,scss}'",
+    "lint-staged": "npx lint-staged"
+  },
+  "husky": {
+    "hooks": {
+      "pre-commit": "lint-staged"
+    }
+  },
+  "lint-staged": {
+    "src/**/*.{js,jsx,ts,tsx,json,css,scss,md}": [
+      "prettier --config .prettierrc --write",
+      "git add"
+    ]
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kne-union/live-component-view.git"
+  },
+  "keywords": [
+    "live",
+    "live-component",
+    "react",
+    "dynamic-component",
+    "antd"
+  ],
+  "author": "linzp",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/kne-union/live-component-view/issues"
+  },
+  "homepage": "https://github.com/kne-union/live-component-view",
+  "eslintConfig": {
+    "extends": [
+      "react-app",
+      "react-app/jest"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "peerDependencies": {
+    "react": "*",
+    "react-dom": "*"
+  },
+  "devDependencies": {
+    "@kne/microbundle": "^0.15.5",
+    "@kne/modules-dev": "^2.4.20",
+    "cross-env": "^7.0.3",
+    "husky": "^9.0.11",
+    "npm-run-all": "^4.1.5",
+    "prettier": "^3.2.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "eslint-config-react-app": "^7.0.1"
+  },
+  "dependencies": {
+    "@babel/standalone": "^7.28.5",
+    "@kne/live-package": "^0.1.1",
+    "@kne/react-fetch": "^1.5.7",
+    "@kne/react-intl": "^0.1.16",
+    "antd": "^6.6.8",
+    "lodash": "^4.17.21"
+  }
+}
