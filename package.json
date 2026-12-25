@@ -1,6 +1,6 @@
 {
   "name": "@kne/live-component-view",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "动态编译并渲染 Live 组件配置与 .live 包的 React 组件",
   "syntax": {
     "esmodules": true
@@ -93,7 +93,7 @@
     "eslint-config-react-app": "^7.0.1"
   },
   "dependencies": {
-    "@kne/live-package": "^0.2.0",
+    "@kne/live-package": "^0.3.0",
     "@kne/react-fetch": "^1.5.7",
     "@kne/react-intl": "^0.1.16",
     "antd": "^6.6.8",
