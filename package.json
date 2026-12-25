@@ -1,6 +1,6 @@
 {
   "name": "@kne/live-component-view",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "动态编译并渲染 Live 组件配置与 .live 包的 React 组件",
   "syntax": {
     "esmodules": true
