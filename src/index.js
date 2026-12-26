@@ -1,4 +1,4 @@
-import React, { Component, useEffect, useMemo, memo, useState } from 'react';
+import React, {useCallback, useEffect, useMemo, memo, useRef, useState} from 'react';
 import { createWithFetch } from '@kne/react-fetch';
 import transform from 'lodash/transform';
 import omit from 'lodash/omit';
@@ -14,43 +14,22 @@ import {
   compileJsx,
   preset,
   getLibs,
-  resolveModule
+  resolveModule,
+  ErrorBoundary,
+  createPreviewMarker,
+  createSafeAsyncBindings,
+  createSafePromise,
+  createSafeReact,
+  getErrorText,
+  normalizeError,
+  usePreviewErrorTrap
 } from '@kne/live-package';
 
 export { preset, getLibs };
 
 const RENDER_WRAP_PREFIX = 'render(';
-
-/**
- * 内容变更时自动清空错误态，避免预览卡在旧的运行时错误上。
- * （@kne/react-error-boundary 捕获后不会随 props 恢复）
- */
-class ResettableErrorBoundary extends Component {
-  state = { error: null };
-
-  static getDerivedStateFromError(error) {
-    return { error };
-  }
-
-  componentDidCatch(error) {
-    this.props.onError?.(error);
-  }
-
-  componentDidUpdate(prevProps) {
-    if (this.state.error != null && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ error: null });
-    }
-  }
-
-  render() {
-    if (this.state.error) {
-      const ErrorCmp = this.props.errorComponent || ErrorComponent;
-      return <ErrorCmp error={this.state.error} />;
-    }
-    return this.props.children;
-  }
-}
 const FORM_INFO_SCOPE_TOKEN = 'components-core:FormInfo';
+const PREVIEW_RESERVED_PARAMS = ['React', 'render', 'props', 'Antd'];
 
 /** FormInfo 字段/列表依赖 Form 上下文，LiveComponentView 独立渲染时需外包 FormInfo.Form */
 const ensureFormInfoFormWrapper = (jsxContent, scope = {}) => {
@@ -74,10 +53,32 @@ const ensureFormInfoFormWrapper = (jsxContent, scope = {}) => {
 };
 
 const LiveComponent = ({ children, props, libs = {}, enableSourceLocate = false }) => {
-  const [error, setError] = useState(null);
+  const [moduleError, setModuleError] = useState(null);
+  const [compileError, setCompileError] = useState(null);
+  const [runtimeError, setRuntimeError] = useState(null);
   const [renderJsx, setRenderJsx] = useState(null);
   const [compiledCode, setCompiledCode] = useState(null);
   const [resolvedModules, setResolvedModules] = useState(null);
+  const markerRef = useRef(null);
+  if (!markerRef.current) {
+    markerRef.current = createPreviewMarker('live-component-view');
+  }
+  const marker = markerRef.current;
+
+  const handleRuntimeError = useCallback((error) => {
+    setRuntimeError(normalizeError(error));
+  }, []);
+
+  usePreviewErrorTrap(marker, handleRuntimeError);
+
+  const safeRuntimeBindings = useMemo(
+    () =>
+      Object.assign(
+        { Promise: createSafePromise(marker) },
+        createSafeAsyncBindings(handleRuntimeError)
+      ),
+    [marker, handleRuntimeError]
+  );
 
   const { content, modules = [], moduleNames = [], lineOffset = 0 } = children;
   const moduleNamesKey = moduleNames.join('\0');
@@ -85,20 +86,30 @@ const LiveComponent = ({ children, props, libs = {}, enableSourceLocate = false 
 
   useEffect(() => {
     let cancelled = false;
+    setModuleError(null);
     if (!modules.length) {
       setResolvedModules([]);
       return () => {};
     }
-    Promise.all(modules.map(token => resolveModule(token)))
+    let request;
+    try {
+      request = Promise.all(modules.map(token => resolveModule(token)));
+    } catch (e) {
+      setResolvedModules([]);
+      setModuleError(normalizeError(e));
+      return () => {};
+    }
+    request
       .then(list => {
         if (!cancelled) {
           setResolvedModules(list);
-          setError(null);
+          setModuleError(null);
         }
       })
       .catch(err => {
         if (!cancelled) {
-          setError(err);
+          setResolvedModules([]);
+          setModuleError(normalizeError(err));
         }
       });
     return () => {
@@ -135,28 +146,41 @@ const LiveComponent = ({ children, props, libs = {}, enableSourceLocate = false 
   // 拆分 useEffect: 1) 编译代码 (content 变化时)
   useEffect(() => {
     let cancelled = false;
+    setCompileError(null);
+    setRuntimeError(null);
     if (!content) {
       setCompiledCode(null);
       return;
     }
 
-    compileJsx(`${RENDER_WRAP_PREFIX}${content});`, {
-      enableSourceLocate,
-      lineOffset,
-      wrapPrefix: RENDER_WRAP_PREFIX
-    })
+    let compileTask;
+    try {
+      compileTask = compileJsx(`${RENDER_WRAP_PREFIX}${content});`, {
+        enableSourceLocate,
+        lineOffset,
+        wrapPrefix: RENDER_WRAP_PREFIX,
+        // 降到 es2016 使 async 走注入的 SafePromise，原始值拒绝可被错误陷阱归属并隔离
+        target: 'es2016'
+      });
+    } catch (e) {
+      setCompileError(normalizeError(e));
+      setCompiledCode(null);
+      return;
+    }
+
+    Promise.resolve(compileTask)
       .then(result => {
         if (cancelled) {
           return;
         }
-        setError(null);
+        setCompileError(null);
         setCompiledCode(result.code);
       })
       .catch(e => {
         if (cancelled) {
           return;
         }
-        setError(e);
+        setCompileError(normalizeError(e));
         setCompiledCode(null);
       });
 
@@ -167,31 +191,61 @@ const LiveComponent = ({ children, props, libs = {}, enableSourceLocate = false 
 
   // 拆分 useEffect: 2) 渲染组件 (scope/moduleNames/libs 变化时，不需要重新编译)
   useEffect(() => {
-    if (!compiledCode) {
+    if (!compiledCode || moduleError) {
       setRenderJsx(null);
       return;
     }
 
     try {
-      setError(null);
+      setRuntimeError(null);
+      const safeReact = createSafeReact(React, handleRuntimeError);
+      const reserved = new Set(PREVIEW_RESERVED_PARAMS.concat(Object.keys(safeRuntimeBindings)));
+      const extraLibKeys = libKeys.filter(key => !reserved.has(key));
+      const extraLibValues = extraLibKeys.map(key => libs[key]);
+      const extraModuleNames = moduleNames.filter(name => !reserved.has(name));
+      const extraModuleValues = extraModuleNames.map(name => scope[name]);
+      const safeKeys = Object.keys(safeRuntimeBindings);
       // eslint-disable-next-line no-new-func
-      const runnerFunction = new Function('React', 'render', 'props', 'Antd', ...libKeys, ...moduleNames, compiledCode);
-      const newModuleScopeValues = moduleNames.map(name => scope[name]);
-      runnerFunction(React, jsx => setRenderJsx(jsx), props, Antd, ...libValues, ...newModuleScopeValues);
+      const runnerFunction = new Function(
+        'React',
+        'render',
+        'props',
+        'Antd',
+        ...extraLibKeys,
+        ...extraModuleNames,
+        ...safeKeys,
+        `${compiledCode}\n//# sourceURL=${marker}`
+      );
+      runnerFunction(
+        safeReact,
+        jsx => setRenderJsx(jsx),
+        props,
+        Antd,
+        ...extraLibValues,
+        ...extraModuleValues,
+        ...safeKeys.map(key => safeRuntimeBindings[key])
+      );
     } catch (e) {
-      setError(e);
+      setRuntimeError(normalizeError(e));
       setRenderJsx(null);
     }
     // propsKey / libKeysKey 为序列化签名，避免 props、libs 引用变化导致重复执行
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compiledCode, scope, moduleNamesKey, propsKey, libKeysKey, libValues]);
+  }, [compiledCode, scope, moduleNamesKey, propsKey, libKeysKey, libValues, marker, handleRuntimeError, moduleError]);
+
+  const displayError = moduleError || compileError || runtimeError;
+  const blockedByLoadError = !!(moduleError || compileError);
 
   return (
     <Flex vertical>
-      <ResettableErrorBoundary resetKey={content} errorComponent={ErrorComponent}>
-        {resolvedModules ? renderJsx : <Spin />}
-      </ResettableErrorBoundary>
-      {error && <ErrorComponent error={error} />}
+      <ErrorBoundary resetKey={content} errorComponent={ErrorComponent}>
+        {blockedByLoadError ? null : (resolvedModules ? renderJsx : <Spin />)}
+      </ErrorBoundary>
+      {displayError && (
+        <ErrorBoundary resetKey={displayError} errorComponent={ErrorComponent}>
+          <ErrorComponent error={displayError} />
+        </ErrorBoundary>
+      )}
     </Flex>
   );
 };
@@ -254,7 +308,7 @@ const LegacyLiveComponentView = withLocale(({ content: inputStr, props: componen
         error: null
       };
     } catch (e) {
-      return { content: '', lineOffset: 0, scope: {}, props: {}, error: e.message || formatMessage({ id: 'ParseError' }) };
+      return { content: '', lineOffset: 0, scope: {}, props: {}, error: getErrorText(e) || formatMessage({ id: 'ParseError' }) };
     }
     // locale 切换时需刷新解析错误文案；勿将 formatMessage 放入依赖（引用每轮会变）
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -264,7 +318,13 @@ const LegacyLiveComponentView = withLocale(({ content: inputStr, props: componen
     return Object.assign({}, props, componentProps);
   }, [componentProps, props]);
 
-  const targetLibs = useMemo(() => Object.assign({}, getLibs(), libs), [libs]);
+  const targetLibs = useMemo(() => {
+    try {
+      return Object.assign({}, getLibs(), libs);
+    } catch (e) {
+      return {};
+    }
+  }, [libs]);
 
   const scopeKeysKey = Object.keys(scope).sort().join('\0');
   const scopeModuleNames = useMemo(
@@ -300,7 +360,8 @@ const LegacyLiveComponentView = withLocale(({ content: inputStr, props: componen
   );
 });
 
-const LiveComponentView = props => {
+const LiveComponentViewInner = ({ propBag }) => {
+  const props = propBag || {};
   if (props.pkg || props.file || isLivePackageContent(props.content)) {
     return (
       <LivePackageView
@@ -313,31 +374,63 @@ const LiveComponentView = props => {
       />
     );
   }
-  return <LegacyLiveComponentView {...props} />;
+  return (
+    <LegacyLiveComponentView
+      content={props.content}
+      props={props.props}
+      libs={props.libs}
+      enableSourceLocate={props.enableSourceLocate}
+    />
+  );
 };
 
-const LiveComponentsViewCatch = memo(props => {
-  const resetKey = props.pkg || props.file || (typeof props.content === 'string' ? props.content : String(props.content || ''));
+const getResetKey = propBag => {
+  try {
+    if (!propBag) {
+      return '';
+    }
+    if (propBag.pkg != null) {
+      return propBag.pkg;
+    }
+    if (propBag.file != null) {
+      return propBag.file;
+    }
+    return propBag.content;
+  } catch (e) {
+    return '';
+  }
+};
+
+const LiveComponentsViewCatch = memo(propBag => {
+  const resetKey = getResetKey(propBag);
   return (
-    <ResettableErrorBoundary resetKey={resetKey} errorComponent={ErrorComponent}>
-      <LiveComponentView {...props} />
-    </ResettableErrorBoundary>
+    <ErrorBoundary resetKey={resetKey} errorComponent={ErrorComponent}>
+      <LiveComponentViewInner propBag={propBag}/>
+    </ErrorBoundary>
   );
 });
 
 /** 内容短链等接口直出 text/plain（或字符串），需适配 react-fetch 的 code/results 约定 */
 const transformContentResponse = response => {
+  if (!response || typeof response !== 'object') {
+    return { data: { code: 500, msg: '加载内容失败', results: '' } };
+  }
   const status = response.status;
   const ok = status === 200 || status === undefined;
   const body = response.data;
-  const content =
-    typeof body === 'string'
-      ? body
-      : body && typeof body === 'object' && typeof body.data === 'string'
-        ? body.data
-        : body == null
-          ? ''
-          : String(body);
+  let content = '';
+  try {
+    content =
+      typeof body === 'string'
+        ? body
+        : body && typeof body === 'object' && typeof body.data === 'string'
+          ? body.data
+          : body == null
+            ? ''
+            : String(body);
+  } catch (e) {
+    content = '';
+  }
 
   return {
     data: {
