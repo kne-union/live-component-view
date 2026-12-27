@@ -117,6 +117,25 @@
       ]
     },
     {
+      "title": "iframe 隔离模式",
+      "description": "通过 mode=\"iframe\" 在不透明源 iframe 内运行组件，保留交互并隔离宿主环境",
+      "code": "./iframe.js",
+      "scope": [
+        {
+          "name": "_LiveComponentView",
+          "packageName": "@kne/current-lib_live-component-view",
+          "importStatement": "import * as _LiveComponentView from \"@kne/live-component-view\""
+        },
+        {
+          "name": "antd",
+          "packageName": "antd"
+        },
+        {
+          "packageName": "@kne/live-package/dist/index.css"
+        }
+      ]
+    },
+    {
       "title": "远程内容拉取",
       "description": "LiveComponentView.Fetch 通过内容 url / loader 拉取配置后渲染，业务 props（如 headline）直接写在组件上",
       "code": "./fetch.js",

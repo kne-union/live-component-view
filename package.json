@@ -1,6 +1,6 @@
 {
   "name": "@kne/live-component-view",
-  "version": "0.2.2",
+  "version": "0.2.4",
   "description": "动态编译并渲染 Live 组件配置与 .live 包的 React 组件",
   "syntax": {
     "esmodules": true
@@ -17,7 +17,7 @@
     "start:md": "npx @kne/md-doc --watch",
     "build:locale": "microbundle src/locale/*.js -o dist/locale --no-compress --format modern,cjs ",
     "build:lib-main": "microbundle --no-compress --format modern,cjs --jsxImportSource react --jsx React.createElement --jsxFragment React.Fragment",
-    "build:lib": "run-s build:locale build:lib-main",
+    "build:lib": "run-s build:locale build:lib-main build:lib-sandbox",
     "start:lib": "microbundle watch --no-compress --format modern,cjs --jsxImportSource react --jsx React.createElement --jsxFragment React.Fragment",
     "build:example": "cd example && npm run build",
     "start:example": "cd example && npm run start",
@@ -26,7 +26,9 @@
     "test:unit": "cross-env CI=1 react-scripts test --env=jsdom",
     "test:watch": "react-scripts test --env=jsdom",
     "prettier": "prettier --config .prettierrc --write '{src/**/*,index,prompts}.{js,jsx,ts,tsx,json,css,scss}'",
-    "lint-staged": "npx lint-staged"
+    "lint-staged": "npx lint-staged",
+    "build:lib-sandbox": "node scripts/build-sandbox.js",
+    "test:sandbox": "node example/node_modules/.bin/jest --config scripts/jest.config.js"
   },
   "husky": {
     "hooks": {
@@ -85,15 +87,15 @@
     "@kne/microbundle": "^0.15.5",
     "@kne/modules-dev": "^2.4.20",
     "cross-env": "^7.0.3",
+    "eslint-config-react-app": "^7.0.1",
     "husky": "^9.0.11",
     "npm-run-all": "^4.1.5",
     "prettier": "^3.2.5",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "eslint-config-react-app": "^7.0.1"
+    "react-dom": "^19.3.1"
   },
   "dependencies": {
-    "@kne/live-package": "^0.3.1",
+    "@kne/live-package": "^0.3.3",
     "@kne/react-fetch": "^1.5.7",
     "@kne/react-intl": "^0.1.16",
     "antd": "^6.6.8",

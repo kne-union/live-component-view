@@ -9,6 +9,8 @@
 - **运行时注入**：支持通过 `props` 覆盖配置内默认值；通过 `libs` 覆盖或追加库名与实例
 - **模块解析**：`scope` 中的 `PureGlobal`、`components-core:FormInfo` 等内置 token 由本地 npm 包提供；其余 token 通过 `preset({ loadModule })` 注入加载器
 - **错误隔离**：编译/运行错误与 `ErrorBoundary` 统一展示可读堆栈，避免 `[object Error]`
+- **iframe 沙箱模式**：`mode="iframe"` 在不透明源 iframe 内运行组件，保留交互并隔离宿主 DOM、Cookie 与本地存储；组件代码与沙箱运行时同处一个 realm，仅限白名单内置库与可序列化工具库，敏感凭证不得作为 props 传入
+- **iframe 预热池**：离屏常驻预热 iframe 提前加载运行时与 SWC wasm，组件仍各自独占独立 iframe 文档，安全边界不变
 - **与编辑器配套**：与 `LiveComponentEditor` 编辑、`CKEditor` `insertLiveComponent` 插入链路一致
 
 ### 使用场景
