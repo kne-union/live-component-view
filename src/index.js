@@ -16,6 +16,7 @@ import {
   getLibs,
   resolveModule
 } from '@kne/live-package';
+import IframeLiveComponentView from './IframeLiveComponentView';
 
 export { preset, getLibs };
 
@@ -300,7 +301,10 @@ const LegacyLiveComponentView = withLocale(({ content: inputStr, props: componen
   );
 });
 
-const LiveComponentView = props => {
+const LiveComponentView = ({ mode = 'normal', ...props }) => {
+  if (mode === 'iframe') {
+    return <IframeLiveComponentView {...props} />;
+  }
   if (props.pkg || props.file || isLivePackageContent(props.content)) {
     return (
       <LivePackageView
@@ -368,10 +372,33 @@ const LiveComponentViewFetch = createWithFetch({
   method: 'GET',
   transformResponse: transformContentResponse
 })(props => {
-  const { data, libs, enableSourceLocate, props: componentProps, ...rest } = props;
+  const {
+    data,
+    libs,
+    enableSourceLocate,
+    props: componentProps,
+    mode,
+    height,
+    css,
+    timeout,
+    onError,
+    onLocate,
+    ...rest
+  } = props;
   const runtimeProps = Object.assign({}, omit(rest, FETCH_RESULT_KEYS), componentProps);
   return (
-    <LiveComponentsViewCatch content={data} libs={libs} enableSourceLocate={enableSourceLocate} props={runtimeProps} />
+    <LiveComponentsViewCatch
+      content={data}
+      libs={libs}
+      enableSourceLocate={enableSourceLocate}
+      props={runtimeProps}
+      mode={mode}
+      height={height}
+      css={css}
+      timeout={timeout}
+      onError={onError}
+      onLocate={onLocate}
+    />
   );
 });
 
