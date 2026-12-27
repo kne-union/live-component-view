@@ -29,6 +29,8 @@ npm i --save @kne/live-component-view
 - **运行时注入**：支持通过 `props` 覆盖配置内默认值；通过 `libs` 覆盖或追加库名与实例
 - **模块解析**：`scope` 中的 `PureGlobal`、`components-core:FormInfo` 等内置 token 由本地 npm 包提供；其余 token 通过 `preset({ loadModule })` 注入加载器
 - **错误隔离**：编译/运行错误与 `ErrorBoundary` 统一展示可读堆栈，避免 `[object Error]`
+- **iframe 沙箱模式**：`mode="iframe"` 在不透明源 iframe 内运行组件，保留交互并隔离宿主 DOM、Cookie 与本地存储；组件代码与沙箱运行时同处一个 realm，仅限白名单内置库与可序列化工具库，敏感凭证不得作为 props 传入
+- **iframe 预热池**：离屏常驻预热 iframe 提前加载运行时与 SWC wasm，组件仍各自独占独立 iframe 文档，安全边界不变
 - **与编辑器配套**：与 `LiveComponentEditor` 编辑、`CKEditor` `insertLiveComponent` 插入链路一致
 
 #### 使用场景
@@ -290,6 +292,34 @@ render(<LivePackageExample />);
 
 ```
 
+- iframe 隔离模式
+- 通过 mode="iframe" 在不透明源 iframe 内运行组件，保留交互并隔离宿主环境
+- _LiveComponentView(@kne/current-lib_live-component-view)[import * as _LiveComponentView from "@kne/live-component-view"],antd(antd),(@kne/live-package/dist/index.css)
+
+```jsx
+const { default: LiveComponentView } = _LiveComponentView;
+const { Card, Space, Typography } = antd;
+const { Title, Paragraph } = Typography;
+
+const RESULT_CONTENT =
+  'ZKzDIm9H5FqhmrsBqbOSeTQj8bhDvZc-Qc1wCyox3v9X88SIaG85gIWfN1X314bVXXR-cEOzTTLVYAS9BjtTUpxkEJS4ssD86K8U2fiCozaToeMB5ZCCZWG5DotWmhOfvnPe51rqgHdwWUVpx24bPTTXD9hhHMbtbLpkSv8UOq3CS96n9H0zPc35fwO5Vk0SaQ1YGV7VI6nqFBPDIjID2haLHp6oMAu86PZh81_2ie2UzJd80yV0OGUGWJBT9yB5FU8AZQktaMmagj6JpGjLRyh6FKGPM9PSvq2zbOwUvE15jJzalQ_YP79pcewxglhy-tKk1xtqkvCEXx9rBVirsKcC3IFzV5pWwgedQsVJQdloEb9nydCIw_2LHzV8duxRylPkzd0vwxv3fBlRdZQ4KVG7';
+
+const IframeExample = () => {
+  return (
+    <Space direction="vertical" size="middle" style={{ width: '100%', maxWidth: 560 }}>
+      <Card>
+        <Title level={4}>iframe 隔离模式</Title>
+        <Paragraph type="secondary">通过 mode="iframe" 在 sandbox="allow-scripts"（无 allow-same-origin）的不透明源 iframe 内渲染，保留交互且无法访问宿主 Cookie、localStorage 与 DOM。</Paragraph>
+        <LiveComponentView content={RESULT_CONTENT} mode="iframe" />
+      </Card>
+    </Space>
+  );
+};
+
+render(<IframeExample />);
+
+```
+
 - 远程内容拉取
 - LiveComponentView.Fetch 通过内容 url / loader 拉取配置后渲染，业务 props（如 headline）直接写在组件上
 - _LiveComponentView(@kne/current-lib_live-component-view)[import * as _LiveComponentView from "@kne/live-component-view"],antd(antd),(@kne/live-package/dist/index.css)
@@ -335,14 +365,56 @@ render(<FetchExample />);
 
 ##### 属性说明
 
-| 属性名             | 说明                                                                                                                              | 类型                        | 默认值              |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------- |
-| content            | 组件配置字符串。可为旧版 PlantUML 编码 JSON，或 `LIVEPKG1:` 包装的 `.live` 包                                                     | string                      | -                   |
-| pkg                | 已解析的 `.live` 包对象 `{ manifest, files }`                                                                                     | object                      | -                   |
-| file               | `.live` 文件的 `File` / `Blob` / `ArrayBuffer`                                                                                    | File \| Blob \| ArrayBuffer | -                   |
-| props              | 运行时属性，与配置内 `props` 解析后的默认值合并，同名以本属性为准                                                                 | object                      | -                   |
-| libs               | 注入运行环境的库；与默认 libs 及 `preset({ libs })` 合并，同名以本属性为准                                                        | object                      | `{ lodash, dayjs }` |
-| enableSourceLocate | 是否注入源码定位标记（供编辑器预览定位）。普通配置注入 `data-live-line` / `data-live-column`；`.live` 包额外注入 `data-live-file` | boolean                     | false               |
+| 属性名             | 说明                                                                                                                              | 类型                        | 默认值                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ---------------------- |
+| content            | 组件配置字符串。可为旧版 PlantUML 编码 JSON，或 `LIVEPKG1:` 包装的 `.live` 包                                                     | string                      | -                      |
+| pkg                | 已解析的 `.live` 包对象 `{ manifest, files }`                                                                                     | object                      | -                      |
+| file               | `.live` 文件的 `File` / `Blob` / `ArrayBuffer`                                                                                    | File \| Blob \| ArrayBuffer | -                      |
+| props              | 运行时属性，与配置内 `props` 解析后的默认值合并，同名以本属性为准                                                                 | object                      | -                      |
+| libs               | 注入运行环境的库；与默认 libs 及 `preset({ libs })` 合并，同名以本属性为准                                                        | object                      | `{ lodash, dayjs }`    |
+| enableSourceLocate | 是否注入源码定位标记（供编辑器预览定位）。普通配置注入 `data-live-line` / `data-live-column`；`.live` 包额外注入 `data-live-file` | boolean                     | false                  |
+| mode               | 渲染模式：`normal` 同域直接执行；`iframe` 在不透明源沙箱中隔离执行，保留完整交互                                                  | `'normal' \| 'iframe'`      | normal                 |
+| height             | `iframe` 模式固定高度（数字为 px）；不传时按沙箱回传的内容高度自适应                                                              | number \| string            | 自适应                 |
+| timeout            | `iframe` 模式单次渲染超时（ms），超时后重建沙箱重试一次，再次超时显示错误                                                         | number                      | preset 配置，默认 8000 |
+| css                | `iframe` 模式注入沙箱文档的额外 CSS 文本                                                                                          | string                      | -                      |
+| onError            | `iframe` 模式沙箱编译/运行错误回调                                                                                                | function                    | -                      |
+| onLocate           | `iframe` 模式源码定位回调（双击带 `data-live-*` 标记的元素或点击错误文件）                                                        | function                    | -                      |
+
+##### iframe 模式部署
+
+`npm run build:lib` 会产出单文件沙箱运行时 `dist/sandbox.js`（内含 React、antd、SWC 编译器与 live-package）。将其复制到站点静态目录（默认路径 `/live-component-sandbox.js`），再通过 `preset` 配置：
+
+```js
+import { preset } from '@kne/live-component-view';
+
+preset({
+  sandbox: {
+    runtimeUrl: '/live-component-sandbox.js',
+    // 可选：留空时自动按 runtimeUrl 同目录推导 .wasm，由宿主预取后通过 postMessage 传给沙箱
+    swcWasmUrl: '',
+    timeout: 8000,
+    // 可选：放行运营外链图床域名（包内资源已自动转为 data: URL，无需配置）
+    allowedImageOrigins: ['https://cdn.example.com'],
+    // 预热 iframe 池：提前加载 6.3MB 运行时与 SWC wasm，size 默认 1，传 false 关闭
+    pool: { size: 1 }
+    // csp: { 'img-src': 'data: blob: https://cdn.example.com' } // 覆盖默认 CSP 指令
+  }
+});
+```
+
+```jsx
+<LiveComponentView content={encoded} mode="iframe" />
+```
+
+iframe 使用 `sandbox="allow-scripts"`（不含 `allow-same-origin`）与严格 CSP：宿主 Cookie、localStorage、DOM 完全不可达；CSP 仅放行精确 `runtimeUrl` 脚本与随机 nonce，`img-src` 默认仅 `data: blob:`，外链图需由 `allowedImageOrigins` 显式放行；包清单中的 `libs[].url` 外部脚本与未授权远程模块在沙箱内被禁止。
+
+iframe 模式下仅内置 `lodash`、`dayjs`、`PureGlobal`、`FormInfo` 与可序列化工具库可用（函数型 `libs` 被过滤，不跨不透明源传递函数）；`onLocate` 仅在 `enableSourceLocate` 开启且路径落在当前包文件白名单内时回调。组件用户代码与沙箱运行时共处一个 realm，因此**不得把 token、session 等敏感凭证作为 `props` 传入**，也不能将其视为彻底隔离；通常需要由服务端按内容可信等级强制下发 `mode`，而不是仅由前端切换。
+
+##### iframe 预热池
+
+首次使用 iframe 模式后，宿主会在空闲时于页面离屏位置预热 `sandbox.pool.size`（默认 1，最多 4）个沙箱 iframe：提前加载 `sandbox.js` 并在 `BOOT` 阶段初始化 SWC wasm，使后续组件新建 iframe 时命中浏览器 HTTP 缓存、V8 code cache 与 wasm 模块缓存，摊薄首次渲染成本。
+
+预热 iframe 常驻离屏、不移动 DOM 节点、不承载业务数据，业务组件始终使用独立 iframe 文档，因此**不跨组件共享 JS realm**，安全边界与未开启预热时完全一致。配置变更（如 `runtimeUrl`、`allowedImageOrigins`、`css`）会自动回收旧配置的预热文档；设置 `pool: false` 可完全关闭预热（例如在内存敏感页面）。
 
 ##### preset
 
@@ -362,7 +434,7 @@ preset({ libs: { lodash, dayjs, _: lodash } });
 
 | 字段    | 说明                                                                                                       |
 | ------- | ---------------------------------------------------------------------------------------------------------- |
-| content | 组件 JSX 源码字符串，内部以 `render(...)` 包裹后由 SWC（es2015 + react classic）按需编译                             |
+| content | 组件 JSX 源码字符串，内部以 `render(...)` 包裹后由 SWC（es2015 + react classic）按需编译                   |
 | props   | 参数定义：`{ name: { type, defaultValue } }`，`type` 支持 string、number、boolean、array、object、function |
 | scope   | 远程模块映射：`{ 变量名: 'moduleToken' }`，如 `{ FormInfo: 'components-core:FormInfo' }`                   |
 
@@ -411,14 +483,15 @@ preset({ libs: { lodash, dayjs, _: lodash } });
 
 ##### 属性说明
 
-| 属性名             | 说明                                                                      | 类型     | 默认值 |
-| ------------------ | ------------------------------------------------------------------------- | -------- | ------ |
-| url                | 内容地址（与 react-fetch 一致）                                           | string   | -      |
-| loader             | 自定义加载；存在时优先生效，返回值即为 content 字符串                     | function | -      |
-| libs               | 同 LiveComponentView                                                      | object   | `{ lodash, dayjs }` |
-| enableSourceLocate | 同 LiveComponentView                                                      | boolean  | false  |
-| 其他业务字段       | 直接作为运行时 props 传入（如 `headline="自定义"`），覆盖配置内同名默认值 | any      | -      |
-| 其他               | 透传给 react-fetch（method、cache、loading、error 等）                    | -        | GET    |
+| 属性名                                             | 说明                                                                      | 类型     | 默认值              |
+| -------------------------------------------------- | ------------------------------------------------------------------------- | -------- | ------------------- |
+| url                                                | 内容地址（与 react-fetch 一致）                                           | string   | -                   |
+| loader                                             | 自定义加载；存在时优先生效，返回值即为 content 字符串                     | function | -                   |
+| libs                                               | 同 LiveComponentView                                                      | object   | `{ lodash, dayjs }` |
+| enableSourceLocate                                 | 同 LiveComponentView                                                      | boolean  | false               |
+| mode / height / timeout / css / onError / onLocate | 同 LiveComponentView 的 iframe 模式配置                                   | -        | -                   |
+| 其他业务字段                                       | 直接作为运行时 props 传入（如 `headline="自定义"`），覆盖配置内同名默认值 | any      | -                   |
+| 其他                                               | 透传给 react-fetch（method、cache、loading、error 等）                    | -        | GET                 |
 
 内容接口非 `{code,data}` JSON，组件内已用专用 `transformResponse` 将响应体映射为 fetch 的 `results`。
 
