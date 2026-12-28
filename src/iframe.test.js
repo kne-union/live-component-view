@@ -12,6 +12,8 @@ jest.mock('@kne/live-package', () => {
   const ReactModule = require('react');
   return Object.assign({}, protocol, {
     ErrorComponent: ({ error }) => ReactModule.createElement('div', { role: 'alert' }, error.message),
+    ErrorBoundary: ({ children }) => children,
+    getErrorText: error => (error && error.message) || String(error || ''),
     getLibs: () => ({ lodash: {}, dayjs: {} }),
     getPreset: () => ({
       sandbox: Object.assign({ runtimeUrl: '/live-component-sandbox.js', swcWasmUrl: '', timeout: 1000, csp: {}, src: '', allowedImageOrigins: [] }, global.__sandboxOverrides)
