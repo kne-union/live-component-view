@@ -126,13 +126,20 @@ const LiveComponent = ({ children, props, libs = {}, enableSourceLocate = false 
     [resolvedModules, moduleNamesKey]
   );
 
-  const libKeysKey = Object.keys(libs).sort().join('\0');
-  const libKeys = useMemo(() => (libKeysKey ? libKeysKey.split('\0') : []), [libKeysKey]);
+  // 按值签名，确保 libs 值更新但键名不变时也能触发重新渲染
+  const libsKey = useMemo(() => {
+    try {
+      return JSON.stringify(libs || {}, (_, value) => (typeof value === 'function' ? `fn:${value.name || 'anonymous'}` : value));
+    } catch {
+      return Object.keys(libs || {}).sort().join('\0');
+    }
+  }, [libs]);
+  const libKeys = useMemo(() => Object.keys(libs || {}).sort(), [libsKey]);
   const libValues = useMemo(
     () => libKeys.map(key => libs[key]),
-    // libKeysKey 为 libs 键的稳定签名，避免 libs 引用每轮变化导致重复计算
+    // libsKey 为 libs 值的稳定签名，避免 libs 引用每轮变化导致重复计算
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [libKeysKey]
+    [libsKey]
   );
   const propsKey = JSON.stringify(props);
 
@@ -192,10 +199,22 @@ const LiveComponent = ({ children, props, libs = {}, enableSourceLocate = false 
     try {
       setRuntimeError(null);
       const safeReact = createSafeReact(React, handleRuntimeError);
-      const reserved = new Set(PREVIEW_RESERVED_PARAMS.concat(Object.keys(safeRuntimeBindings)));
-      const extraLibKeys = libKeys.filter(key => !reserved.has(key));
+      const seenParams = new Set(PREVIEW_RESERVED_PARAMS.concat(Object.keys(safeRuntimeBindings)));
+      const extraLibKeys = [];
+      const extraModuleNames = [];
+      libKeys.forEach(key => {
+        if (!seenParams.has(key)) {
+          seenParams.add(key);
+          extraLibKeys.push(key);
+        }
+      });
+      moduleNames.forEach(name => {
+        if (!seenParams.has(name)) {
+          seenParams.add(name);
+          extraModuleNames.push(name);
+        }
+      });
       const extraLibValues = extraLibKeys.map(key => libs[key]);
-      const extraModuleNames = moduleNames.filter(name => !reserved.has(name));
       const extraModuleValues = extraModuleNames.map(name => scope[name]);
       const safeKeys = Object.keys(safeRuntimeBindings);
       // eslint-disable-next-line no-new-func
@@ -205,9 +224,9 @@ const LiveComponent = ({ children, props, libs = {}, enableSourceLocate = false 
       setRuntimeError(normalizeError(e));
       setRenderJsx(null);
     }
-    // propsKey / libKeysKey 为序列化签名，避免 props、libs 引用变化导致重复执行
+    // propsKey / libsKey 为序列化签名，避免 props、libs 引用变化导致重复执行
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compiledCode, scope, moduleNamesKey, propsKey, libKeysKey, libValues, marker, handleRuntimeError, moduleError]);
+  }, [compiledCode, scope, moduleNamesKey, propsKey, libsKey, libValues, marker, handleRuntimeError, moduleError]);
 
   const displayError = moduleError || compileError || runtimeError;
   const blockedByLoadError = !!(moduleError || compileError);
